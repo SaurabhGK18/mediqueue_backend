@@ -22,11 +22,13 @@ import java.util.concurrent.Executors;
  */
 public class HospitalWebServer {
     private HttpServer server;
+    private int port;
     private AuthService authService;
     private AppointmentService appointmentService;
     private QueueService queueService;
-    
+
     public HospitalWebServer(int port) throws IOException {
+        this.port = port;
         server = HttpServer.create(new InetSocketAddress(port), 0);
         server.setExecutor(Executors.newFixedThreadPool(10));
         
@@ -94,29 +96,72 @@ public class HospitalWebServer {
     private void handleUserLogin(HttpExchange exchange) throws IOException {
         if (exchange.getRequestMethod().equals("POST")) {
             String requestBody = readRequestBody(exchange);
-            Map<String, String> formData = parseFormData(requestBody);
-            
-            String username = formData.get("username");
-            String password = formData.get("password");
-            
+            String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+
+            // Debug logging
+            System.out.println("DEBUG: Content-Type: " + contentType);
+            System.out.println("DEBUG: Request Body: " + requestBody);
+
+            String username = null;
+            String password = null;
+
+            if (contentType != null && contentType.contains("application/json")) {
+                // Handle JSON request from frontend - simple parsing
+                try {
+                    // Simple JSON parsing for {"email":"...","password":"..."}
+                    String email = extractJsonValue(requestBody, "email");
+                    String pwd = extractJsonValue(requestBody, "password");
+                    if (email != null && !email.isEmpty()) {
+                        username = email;
+                    } else {
+                        username = extractJsonValue(requestBody, "username");
+                    }
+                    password = pwd;
+                } catch (Exception e) {
+                    // Fallback to form data parsing
+                    Map<String, String> formData = parseFormData(requestBody);
+                    username = formData.get("username");
+                    password = formData.get("password");
+                }
+            } else {
+                // Handle form data (traditional HTML form)
+                Map<String, String> formData = parseFormData(requestBody);
+                username = formData.get("username");
+                password = formData.get("password");
+            }
+
+            System.out.println("DEBUG: Attempting login with username: " + username + ", password length: " + (password != null ? password.length() : 0));
             String sessionId = authService.userLogin(username, password);
-            
+            System.out.println("DEBUG: Login result - sessionId: " + (sessionId != null ? "SUCCESS" : "FAILED"));
+
             if (sessionId != null) {
-                // Set session cookie and redirect
-                String redirect = "/user_app";
-                exchange.getResponseHeaders().add("Set-Cookie", "session_id=" + sessionId + "; Path=/");
-                exchange.getResponseHeaders().add("Location", redirect);
-                exchange.sendResponseHeaders(302, 0);
-                exchange.close();
+                if (contentType != null && contentType.contains("application/json")) {
+                    // Return JSON response for API calls
+                    String jsonResponse = "{\"token\":\"" + sessionId + "\",\"role\":\"user\",\"user\":{\"id\":\"" + username + "\",\"name\":\"User\",\"email\":\"" + username + "\"}}";
+                    sendResponse(exchange, 200, jsonResponse, "application/json");
+                } else {
+                    // Set session cookie and redirect for HTML forms
+                    String redirect = "/user_app";
+                    exchange.getResponseHeaders().add("Set-Cookie", "session_id=" + sessionId + "; Path=/");
+                    exchange.getResponseHeaders().add("Location", redirect);
+                    exchange.sendResponseHeaders(302, 0);
+                    exchange.close();
+                }
                 return;
             } else {
-                // Login failed
-                String html = getUserLoginHTML("Incorrect username or password");
-                sendResponse(exchange, 200, html, "text/html");
+                if (contentType != null && contentType.contains("application/json")) {
+                    // Return JSON error for API calls
+                    String jsonResponse = "{\"error\":\"Invalid email or password. Please try again.\"}";
+                    sendResponse(exchange, 401, jsonResponse, "application/json");
+                } else {
+                    // Login failed - show HTML form
+                    String html = getUserLoginHTML("Incorrect username or password");
+                    sendResponse(exchange, 200, html, "text/html");
+                }
                 return;
             }
         }
-        
+
         // GET request - show login form
         String html = getUserLoginHTML(null);
         sendResponse(exchange, 200, html, "text/html");
@@ -310,27 +355,65 @@ public class HospitalWebServer {
     private void handleAdminLogin(HttpExchange exchange) throws IOException {
         if (exchange.getRequestMethod().equals("POST")) {
             String requestBody = readRequestBody(exchange);
-            Map<String, String> formData = parseFormData(requestBody);
-            
-            String username = formData.get("username");
-            String password = formData.get("password");
-            
+            String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+
+            String username = null;
+            String password = null;
+
+            if (contentType != null && contentType.contains("application/json")) {
+                // Handle JSON request from frontend - simple parsing
+                try {
+                    // Simple JSON parsing for {"email":"...","password":"..."}
+                    String email = extractJsonValue(requestBody, "email");
+                    String pwd = extractJsonValue(requestBody, "password");
+                    if (email != null && !email.isEmpty()) {
+                        username = email;
+                    } else {
+                        username = extractJsonValue(requestBody, "username");
+                    }
+                    password = pwd;
+                } catch (Exception e) {
+                    // Fallback to form data parsing
+                    Map<String, String> formData = parseFormData(requestBody);
+                    username = formData.get("username");
+                    password = formData.get("password");
+                }
+            } else {
+                // Handle form data (traditional HTML form)
+                Map<String, String> formData = parseFormData(requestBody);
+                username = formData.get("username");
+                password = formData.get("password");
+            }
+
             String sessionId = authService.adminLogin(username, password);
-            
+
             if (sessionId != null) {
-                exchange.getResponseHeaders().add("Set-Cookie", "session_id=" + sessionId + "; Path=/");
-                exchange.getResponseHeaders().add("Location", "/admin/");
-                exchange.sendResponseHeaders(302, 0);
-                exchange.close();
+                if (contentType != null && contentType.contains("application/json")) {
+                    // Return JSON response for API calls
+                    String jsonResponse = "{\"token\":\"" + sessionId + "\",\"role\":\"admin\",\"user\":{\"id\":\"" + username + "\",\"name\":\"Admin\",\"email\":\"" + username + "\"}}";
+                    sendResponse(exchange, 200, jsonResponse, "application/json");
+                } else {
+                    // Set session cookie and redirect for HTML forms
+                    exchange.getResponseHeaders().add("Set-Cookie", "session_id=" + sessionId + "; Path=/");
+                    exchange.getResponseHeaders().add("Location", "/admin/");
+                    exchange.sendResponseHeaders(302, 0);
+                    exchange.close();
+                }
                 return;
             } else {
-                // Login failed
-                String html = getAdminLoginHTML("Incorrect username or password");
-                sendResponse(exchange, 200, html, "text/html");
+                if (contentType != null && contentType.contains("application/json")) {
+                    // Return JSON error for API calls
+                    String jsonResponse = "{\"error\":\"Invalid email or password. Please try again.\"}";
+                    sendResponse(exchange, 401, jsonResponse, "application/json");
+                } else {
+                    // Login failed - show HTML form
+                    String html = getAdminLoginHTML("Incorrect username or password");
+                    sendResponse(exchange, 200, html, "text/html");
+                }
                 return;
             }
         }
-        
+
         // GET request - show login form
         String html = getAdminLoginHTML(null);
         sendResponse(exchange, 200, html, "text/html");
@@ -437,12 +520,39 @@ public class HospitalWebServer {
     }
     
     private void sendResponse(HttpExchange exchange, int statusCode, String response, String contentType) throws IOException {
+        // Add CORS headers
         exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "http://localhost:8080");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        exchange.getResponseHeaders().set("Access-Control-Allow-Credentials", "true");
+
         byte[] responseBytes = response.getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(statusCode, responseBytes.length);
         OutputStream os = exchange.getResponseBody();
         os.write(responseBytes);
         os.close();
+    }
+
+    /**
+     * Simple JSON value extractor for basic JSON parsing.
+     */
+    private String extractJsonValue(String json, String key) {
+        try {
+            String searchKey = "\"" + key + "\":";
+            int keyIndex = json.indexOf(searchKey);
+            if (keyIndex == -1) return null;
+
+            int valueStart = json.indexOf("\"", keyIndex + searchKey.length());
+            if (valueStart == -1) return null;
+
+            int valueEnd = json.indexOf("\"", valueStart + 1);
+            if (valueEnd == -1) return null;
+
+            return json.substring(valueStart + 1, valueEnd);
+        } catch (Exception e) {
+            return null;
+        }
     }
     
     // HTML generation methods (simplified versions)
@@ -669,8 +779,8 @@ public class HospitalWebServer {
     
     public void start() {
         server.start();
-        System.out.println("Hospital Management System Web Server started on http://localhost:8080");
-        System.out.println("Open your browser and navigate to: http://localhost:8080");
+        System.out.println("Hospital Management System Web Server started on http://localhost:" + port);
+        System.out.println("Open your browser and navigate to: http://localhost:" + port);
     }
     
     public void stop() {

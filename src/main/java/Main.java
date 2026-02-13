@@ -3,6 +3,7 @@ import java.io.IOException;
 import db.DatabaseConnection;
 import db.InitializeSampleData;
 import web.HospitalWebServer;
+import web.ApiServer;
 
 /**
  * Main class to start the Hospital Management System web server.
@@ -18,10 +19,6 @@ public class Main {
      * @param args Command-line arguments (optional port number)
      */
     public static void main(String[] args) {
-        try { web.ApiServer.start(); } catch (Exception e) { e.printStackTrace(); }
-
-
-
         try {
             // Initialize sample data (hospitals, doctors, admin)
             System.out.println("Setting up database...");
@@ -52,12 +49,14 @@ public class Main {
                     // Ensure admin credentials exist
                     dataInit.initializeAdmin();
                     dataInit.addDemoCredentials();
+                    // Force add saurabh credentials to ensure they exist
+                    dataInit.ensureSaurabhCredentials();
                     System.out.println("Data verification complete!");
                 }
                 System.out.println();
             }
             
-            int port = 8080;
+            int port = 8081;
             if (args.length > 0) {
                 try {
                     port = Integer.parseInt(args[0]);
@@ -68,6 +67,13 @@ public class Main {
             
             HospitalWebServer server = new HospitalWebServer(port);
             server.start();
+            
+            // Start JSON API server for React frontend (on port 9090)
+            try {
+                ApiServer.startApiServer();
+            } catch (IOException e) {
+                System.err.println("Warning: Failed to start API server on port 9090: " + e.getMessage());
+            }
             
             System.out.println("\nPress Ctrl+C to stop the server.");
             

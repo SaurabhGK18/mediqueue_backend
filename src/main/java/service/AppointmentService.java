@@ -4,6 +4,7 @@ import db.DatabaseConnection;
 import org.bson.Document;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.FindIterable;
+import com.mongodb.client.result.InsertOneResult;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -149,14 +150,22 @@ public class AppointmentService {
                 .append("disease_description", diseaseDescription != null ? diseaseDescription.trim() : "")
                 .append("hospital_name", hospitalName)
                 .append("queue_number", queueNumber)
-                .append("appointed_doc", doctorName);
+                .append("appointed_doc", doctorName)
+                .append("status", "pending");
         
         // Insert appointment
         try {
-            db.appointmentCollection.insertOne(appointmentData);
+            InsertOneResult insertResult = db.appointmentCollection.insertOne(appointmentData);
             result.success = true;
             result.queueNumber = queueNumber;
             result.message = "Appointment booked successfully!";
+            if (insertResult.getInsertedId() != null) {
+                try {
+                    result.appointmentId = insertResult.getInsertedId().asObjectId().getValue().toHexString();
+                } catch (Exception ignored) {
+                    // If we can't extract ObjectId, we still keep success/queueNumber
+                }
+            }
         } catch (Exception e) {
             result.success = false;
             result.message = "Error booking appointment. Please try again.";
@@ -283,5 +292,6 @@ public class AppointmentService {
         public boolean success;
         public String message;
         public int queueNumber;
+        public String appointmentId;
     }
 }

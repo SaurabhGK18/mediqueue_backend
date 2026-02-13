@@ -200,6 +200,45 @@ public class InitializeSampleData {
             System.err.println("Error adding demo credentials: " + e.getMessage());
         }
     }
+
+    /**
+     * Ensure saurabh credentials exist in all collections (force add/overwrite)
+     */
+    public void ensureSaurabhCredentials() {
+        try {
+            String saurabhEmail = "saurabhkharsade789@gmail.com";
+            String saurabhPassword = "123";
+
+            // Hash password
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(saurabhPassword.getBytes());
+            String hashedPassword = java.util.Base64.getEncoder().encodeToString(hash);
+
+            // Force add to users collection (overwrite if exists)
+            MongoCollection<Document> users = db.usersCollection;
+            Document saurabhUser = new Document("name", "Saurabh Kharsade")
+                    .append("username", saurabhEmail)
+                    .append("email", saurabhEmail)
+                    .append("number", "9876543210")
+                    .append("password", hashedPassword);
+            users.replaceOne(new Document("username", saurabhEmail), saurabhUser,
+                           new com.mongodb.client.model.ReplaceOptions().upsert(true));
+
+            // Force add to admin collection
+            MongoCollection<Document> admins = db.adminCollection;
+            Document saurabhAdmin = new Document("username", saurabhEmail)
+                    .append("password", hashedPassword)
+                    .append("name", "Saurabh Kharsade (Admin)")
+                    .append("email", saurabhEmail);
+            admins.replaceOne(new Document("username", saurabhEmail), saurabhAdmin,
+                            new com.mongodb.client.model.ReplaceOptions().upsert(true));
+
+            System.out.println("✅ Saurabh credentials ensured in database: " + saurabhEmail);
+
+        } catch (Exception e) {
+            System.err.println("Error ensuring saurabh credentials: " + e.getMessage());
+        }
+    }
     
     /**
      * Initialize sample hospitals.
